@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as SecureStore from 'expo-secure-store';
 import { useTheme } from '../context/ThemeContext';
 import { openDevOnboardingPreview } from '../onboarding/devOnboardingBridge';
+import { hasFeedbackSurvey, openFeedbackSurvey } from '../utils/feedbackSurvey';
 
 const GROUP_VIEW_KEY = 'groupViewEnabled';
 
@@ -192,6 +193,34 @@ export default function SettingsScreen({ navigation }) {
             />
           </TouchableOpacity>
         </View>
+
+        {hasFeedbackSurvey() && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle} accessibilityRole="header">
+              Feedback
+            </Text>
+            <TouchableOpacity
+              style={styles.accountRow}
+              onPress={openFeedbackSurvey}
+              activeOpacity={0.7}
+              accessibilityRole="link"
+              accessibilityLabel="Share feedback about ToHim"
+              accessibilityHint="Opens a short feedback survey in your browser"
+            >
+              <View style={styles.accountRowTextWrap}>
+                <Text style={styles.accountRowTitle}>Share feedback</Text>
+                <Text style={styles.accountRowSubtitle}>A 2-minute survey about the app</Text>
+              </View>
+              <Ionicons
+                name="open-outline"
+                size={22}
+                color={colors.primary}
+                accessibilityElementsHidden
+                importantForAccessibility="no"
+              />
+            </TouchableOpacity>
+          </View>
+        )}
 
         {__DEV__ && (
           <View style={styles.devSection}>
