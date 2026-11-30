@@ -30,6 +30,7 @@ import {
 } from '../services/reminders';
 import { REMINDER_COLOR, REMINDER_SOFT } from '../theme';
 import { fallbackEventLabel } from '../utils/eventLabel';
+import { hasFeedbackSurvey, openFeedbackSurvey } from '../utils/feedbackSurvey';
 
 /** Rows shown on the card (today first), so it stays small. */
 const ITEM_LIMIT = 3;
@@ -434,8 +435,27 @@ export default function HomeScreen({ navigation, onLogout }) {
             />
           </View>
 
+          {hasFeedbackSurvey() && (
+            <TouchableOpacity
+              style={styles.feedbackLink}
+              onPress={() => runOncePerTap(openFeedbackSurvey)}
+              accessibilityRole="link"
+              accessibilityLabel="Share feedback about ToHim"
+              accessibilityHint="Opens a short feedback survey in your browser"
+            >
+              <Ionicons
+                name="chatbubble-ellipses-outline"
+                size={18}
+                color={colors.primary}
+                accessibilityElementsHidden
+                importantForAccessibility="no"
+              />
+              <Text style={styles.feedbackLinkText}>Share feedback</Text>
+            </TouchableOpacity>
+          )}
+
           <TouchableOpacity
-            style={styles.logoutButton}
+            style={[styles.logoutButton, hasFeedbackSurvey() && styles.logoutAfterFeedback]}
             onPress={handleLogout}
             accessibilityRole="button"
             accessibilityLabel="Log out"
@@ -645,6 +665,22 @@ function createStyles(colors) {
     color: colors.textSecondary,
     fontSize: 14,
     marginLeft: 5,
+  },
+  feedbackLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 26,
+    padding: 10,
+  },
+  feedbackLinkText: {
+    color: colors.primary,
+    fontSize: 15,
+    fontWeight: '600',
+    marginLeft: 6,
+  },
+  logoutAfterFeedback: {
+    marginTop: 4,
   },
 });
 }
