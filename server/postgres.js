@@ -1051,6 +1051,20 @@ async function updateCalendarEventDetails(userId, eventId, { summary, label } = 
   return result.rows[0] || null;
 }
 
+/**
+ * Delete one calendar event, only if it belongs to this user.
+ * Returns { deleted: false } for another user's event, a missing id, or a non-numeric id.
+ */
+async function deleteCalendarEvent(userId, eventId) {
+  const id = Number(eventId);
+  if (!Number.isInteger(id) || id <= 0) return { deleted: false };
+  const result = await pool.query(
+    `DELETE FROM calendar_events WHERE id = $1 AND user_id = $2 RETURNING id`,
+    [id, Number(userId)]
+  );
+  return { deleted: result.rowCount > 0 };
+}
+
 async function setPersonMetadata(userId, personId, key, value) {
   // Ensure person belongs to user
   const person = await getPersonById(userId, personId);
@@ -1671,6 +1685,7 @@ module.exports = {
   createCalendarEvent,
   updateCalendarEvent,
   updateCalendarEventDetails,
+  deleteCalendarEvent,
   setPersonMetadata,
   updateSession,
   markSessionAnswered,

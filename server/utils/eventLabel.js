@@ -4,6 +4,7 @@
  *
  * The server asks the model for a label first; this is the rule-based fallback, and the mobile
  * app keeps an identical copy (mobile/utils/eventLabel.js) for events saved before labels existed.
+ * Change both copies together; server/tests/eventLabel.sync.test.js fails if their logic differs.
  */
 
 const EVENT_WORDS = [
@@ -12,7 +13,7 @@ const EVENT_WORDS = [
   'chemo', 'chemotherapy', 'treatment', 'therapy', 'appointment', 'checkup', 'check-up',
   'results', 'diagnosis', 'presentation', 'speech', 'recital', 'concert', 'performance',
   'audition', 'tryout', 'tryouts', 'game', 'match', 'tournament', 'race', 'competition',
-  'flight', 'trip', 'move', 'wedding', 'funeral', 'memorial', 'birthday', 'anniversary',
+  'flight', 'trip', 'move', 'moves', 'moving', 'wedding', 'funeral', 'memorial', 'birthday', 'anniversary',
   'graduation', 'ceremony', 'baptism', 'retreat', 'conference', 'meeting', 'deadline',
   'court date', 'hearing', 'trial', 'deployment', 'defense', 'first day', 'last day',
   'shift', 'visit', 'party', 'service', 'due date', 'delivery',
@@ -64,18 +65,52 @@ function cleanLabel(raw, personName) {
 }
 
 /**
+ * Where the date phrase sits in the text, as [start, end) ranges. "Friday" does not count inside
+ * "last Friday" (a different, past day) unless the phrase itself starts with "last".
+ */
+function findDatePhrase(source, datePhrase) {
+  const phrase = String(datePhrase || '').replace(/’/g, "'").trim();
+  if (!phrase) return [];
+  const re = new RegExp(`\\b${escapeRegExp(phrase)}\\b`, 'gi');
+  const spans = [];
+  let m;
+  while ((m = re.exec(source)) !== null) {
+    if (!/^last\b/i.test(phrase) && /\blast\s+$/i.test(source.slice(0, m.index))) continue;
+    spans.push([m.index, m.index + m[0].length]);
+  }
+  return spans;
+}
+
+/** Characters between two [start, end) ranges (0 if they touch or overlap). */
+const gapBetween = ([s1, e1], [s2, e2]) => Math.max(0, s2 - e1, s1 - e2);
+
+/**
  * Find a known event word in free text and return it as a label, keeping one meaningful word in
  * front of it ("chemistry exam", "Mom's surgery") but not filler ("has an exam" -> "Exam").
+ * With a date phrase, the event word nearest that phrase wins, so "surgery last Friday and a
+ * checkup Friday" labels the Friday event "Checkup". Without one, the first event word wins.
  */
-function labelFromText(text, personName) {
+function labelFromText(text, personName, datePhrase) {
   const source = String(text || '').replace(/’/g, "'");
   if (!source.trim()) return null;
+  const anchors = findDatePhrase(source, datePhrase);
+  const distance = (span) => (anchors.length ? Math.min(...anchors.map((a) => gapBetween(span, a))) : 0);
   let best = null;
   for (const word of EVENT_WORDS) {
-    const re = new RegExp(`\\b${escapeRegExp(word)}\\b`, 'i');
-    const m = source.match(re);
-    if (m && (best === null || m.index < best.index || (m.index === best.index && m[0].length > best.word.length))) {
-      best = { index: m.index, word: m[0] };
+    const re = new RegExp(`\\b${escapeRegExp(word)}\\b`, 'gi');
+    let m;
+    while ((m = re.exec(source)) !== null) {
+      const candidate = { index: m.index, word: m[0], distance: distance([m.index, m.index + m[0].length]) };
+      if (
+        best === null ||
+        candidate.distance < best.distance ||
+        (candidate.distance === best.distance &&
+          (candidate.index < best.index ||
+            (candidate.index === best.index && candidate.word.length > best.word.length)))
+      ) {
+        best = candidate;
+      }
+      if (!anchors.length) break; // no date phrase: only the first occurrence of each word matters
     }
   }
   if (!best) return null;
@@ -93,12 +128,16 @@ function labelFromText(text, personName) {
   return capitalize(label.replace(/^mri$/i, 'MRI').replace(/\bmri\b/i, 'MRI'));
 }
 
-/** Best rule-based label from the extraction's date context, then the event summary. */
-function fallbackEventLabel({ context, summary, personName } = {}) {
+/**
+ * Best rule-based label from the extraction's date context, then the event summary.
+ * `datePhrase` is the date as written ("Friday"); when given, the label comes from the words
+ * nearest it rather than the first event word in the sentence.
+ */
+function fallbackEventLabel({ context, summary, personName, datePhrase } = {}) {
   return (
-    labelFromText(context, personName) ||
+    labelFromText(context, personName, datePhrase) ||
     cleanLabel(context, personName) ||
-    labelFromText(summary, personName) ||
+    labelFromText(summary, personName, datePhrase) ||
     null
   );
 }

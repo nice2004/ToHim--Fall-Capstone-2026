@@ -1,6 +1,6 @@
 const OpenAI = require('openai');
 const { mergeSessionNotesTranscript, stripLightMarkdown } = require('../utils/sessionSourceText');
-const { resolveRelativeDate } = require('../utils/relativeDates');
+const { resolveRelativeDate, isVagueDatePhrase } = require('../utils/relativeDates');
 const { cleanLabel } = require('../utils/eventLabel');
 
 // Validate API key on startup
@@ -272,7 +272,8 @@ function matchPersonNameLoose(rawName, allPersons) {
 class AIService {
   /**
    * Normalize relative dates to absolute dates
-   * Converts "tomorrow", "next week", etc. to actual dates
+   * Converts "tomorrow", "next Friday", etc. to actual dates. Vague spans ("next week",
+   * "next month") get normalized: null, so they make no calendar event.
    */
   async normalizeDates(dateStrings, referenceDate = new Date(), referenceTimeZone = null) {
     if (!dateStrings || dateStrings.length === 0) return [];
@@ -280,11 +281,16 @@ class AIService {
     const referenceDateStr = getReferenceDateParts(referenceDate, referenceTimeZone); // YYYY-MM-DD in client timezone
     const referenceDateReadable = getReadableReferenceDate(referenceDate, referenceTimeZone);
 
-    // Fast path: when every date is an everyday phrase ("tomorrow", "Friday", "in 3 days"),
-    // resolve them directly. Same answers the model path would end with, seconds sooner.
+    // Vague spans ("next week", "next month") get no date, so no calendar event, and the note
+    // keeps the user's own words. Decided here, not by the model, so it can't drift back.
+    const vague = dateStrings.map((d) => isVagueDatePhrase(d));
+    const vagueItem = (d) => ({ original: d, normalized: null, readable: d });
+
+    // Fast path: when every date is an everyday phrase ("tomorrow", "Friday", "in 3 days") or a
+    // vague span, resolve them directly. Same answers the model path would end with, seconds sooner.
     const everyday = dateStrings.map((d) => resolveRelativeDate(d, referenceDateStr));
-    if (everyday.every(Boolean)) {
-      return dateStrings.map((d, i) => ({
+    if (everyday.every((resolved, i) => resolved || vague[i])) {
+      return dateStrings.map((d, i) => (vague[i] ? vagueItem(d) : {
         original: d,
         normalized: everyday[i],
         readable: readableFromYmd(everyday[i]),
@@ -301,15 +307,16 @@ For recurring dates (like "birthday"), provide the next occurrence from today.
 
 Examples of relative dates you MUST resolve (using the reference date above):
 - "tomorrow" → next calendar day
-- "next week" → Monday of next week
 - "this weekend" → the coming Saturday
 - "next weekend" → Saturday of the weekend AFTER the current one
 - "next Monday" / "next Friday" / "next Sunday" etc. → the named weekday in the next week
 - "this Friday" / "this Sunday" etc. → the named weekday within the current week
 - "in 3 days" / "in a few days" / "in a couple of weeks" → count forward from today
-- "next month" → first day of next month
 - "end of the month" → last day of current month
-- "in a couple of months" → approximately 2 months from today
+
+Vague spans are NOT a single day. Set normalized to null for them; do not pick a day:
+- "next week", "this week", "next month", "this month", "next year"
+- "in a few weeks", "in a few months", "in a couple of months"
 
 Date strings to normalize: ${JSON.stringify(dateStrings)}
 
@@ -325,7 +332,7 @@ Return a JSON object with this structure:
   ]
 }
 
-You MUST provide a normalized date for every weekday name, weekend reference, or countable relative phrase. Only set normalized to null if the date is truly indeterminate (e.g., "someday", "eventually").`;
+You MUST provide a normalized date for every weekday name, weekend reference, or countable relative phrase. Only set normalized to null for the vague spans above or if the date is truly indeterminate (e.g., "someday", "eventually").`;
 
     try {
       const response = await callOpenAIWithTimeout(
@@ -363,6 +370,7 @@ You MUST provide a normalized date for every weekday name, weekend reference, or
         return { original: d, normalized: null };
       });
       return items.map((item, i) => {
+        if (vague[i]) return { ...item, ...vagueItem(dateStrings[i]) };
         const fixed = normalizeExplicitWeekday(item?.original, referenceDateStr);
         const everyday =
           resolveRelativeDate(dateStrings[i], referenceDateStr) ||
@@ -377,8 +385,8 @@ You MUST provide a normalized date for every weekday name, weekend reference, or
     } catch (error) {
       console.error('Error normalizing dates:', error.message);
       // Fallback: still resolve everyday phrases ("tomorrow") so the date isn't lost.
-      return dateStrings.map((d) => {
-        const normalized = resolveRelativeDate(d, referenceDateStr);
+      return dateStrings.map((d, i) => {
+        const normalized = vague[i] ? null : resolveRelativeDate(d, referenceDateStr);
         return {
           original: d,
           normalized,

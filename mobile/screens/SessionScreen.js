@@ -504,8 +504,8 @@ export default function SessionScreen({ route, navigation }) {
     // Dismiss keyboard
     Keyboard.dismiss();
     
-    if (!transcript.trim()) {Please 
-      Alert.alert('Error', 'Please enter your prayer request.');
+    if (!transcript.trim()) {
+      Alert.alert('Nothing to submit yet', 'Type or record your prayer request, then tap Submit.');
       return;
     }
 
