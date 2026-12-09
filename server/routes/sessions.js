@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const userRepo = require('../postgres');
 const aiService = require('../services/aiService');
-const { mergeDetectedDates } = require('../utils/relativeDates');
+const { mergeDetectedDates, localYmd } = require('../utils/relativeDates');
 const { fallbackEventLabel } = require('../utils/eventLabel');
 const vectorStore = require('../services/vectorStore');
 const { buildSessionChunks } = require('../services/chunkBuilder');
@@ -152,8 +152,12 @@ async function processSessionInBackground({
     // One event per thing per day: "surgery today" + "pray tonight" is one event, but a driving
     // test and a move on the same day are two. Same day + same rule-based label = same thing.
     const savedEvents = new Set();
+    // Calendar events are for what's coming up: a date before the user's own today ("last
+    // Friday") stays in the note but gets no event. Today itself still counts.
+    const userToday = localYmd(sessionCreationDate || new Date(), clientTimeZone);
     for (const dateInfo of normalizedDates) {
       if (!dateInfo.normalized) continue;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dateInfo.normalized) && dateInfo.normalized < userToday) continue;
       const label = fallbackEventLabel({
         context: dateInfo.context,
         summary: transcript,

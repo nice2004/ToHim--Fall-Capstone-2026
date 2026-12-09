@@ -375,7 +375,51 @@ test('two different events on the same day are both saved when only the safety n
   );
 });
 
-const surgeryTodayTonight = 'Katie has surgery today. Please pray for her tonight as she recovers.';
+const surgeryAndCheckup = 'She had surgery last Friday and has a checkup Friday';
+
+test('a past date ("last Friday") gets no calendar event; the upcoming one does', async () => {
+  openai.responses.entities = entityReply({
+    ...katie,
+    segment: surgeryAndCheckup,
+    dates: [
+      { dateString: 'last Friday', context: surgeryAndCheckup },
+      { dateString: 'Friday', context: surgeryAndCheckup },
+    ],
+  });
+  openai.responses.dates = JSON.stringify({
+    normalizedDates: [
+      { original: 'last Friday', normalized: '2026-11-13' },
+      { original: 'Friday', normalized: '2026-11-20' },
+    ],
+  });
+  openai.responses.eventLabel = new Error('OpenAI is down');
+  openai.responses.notes = 'Katie had surgery last Friday and has a checkup Friday.';
+
+  // Saturday Nov 14 in California: last Friday was yesterday.
+  await postSession({ transcript: `Katie: ${surgeryAndCheckup}.`, ...californiaEvening });
+  await waitForBackgroundProcessing();
+
+  const referenced = repo.calendarEvents.filter((e) => e.eventType === 'referenced');
+  assert.deepEqual(referenced.map((e) => [e.eventDate, e.label]), [['2026-11-20', 'Checkup']]);
+  assert.match(repo.sessions[0].notes, /November 13/, 'the past date is still in the note');
+});
+
+test('"past" means before the user\'s own today, not the server\'s (UTC) today', async () => {
+  // 8:30 PM Saturday in California is already Sunday in UTC; Saturday's event must still be saved.
+  openai.responses.entities = entityReply({
+    ...katie,
+    segment: 'Katie has a recital this evening.',
+    dates: [{ dateString: 'this evening', context: "Katie's recital" }],
+  });
+
+  await postSession({ transcript: 'Katie has a recital this evening.', ...californiaEvening });
+  await waitForBackgroundProcessing();
+
+  const referenced = repo.calendarEvents.filter((e) => e.eventType === 'referenced');
+  assert.deepEqual(referenced.map((e) => e.eventDate), ['2026-11-14']);
+});
+
+const surgeryTodayTonight ='Katie has surgery today. Please pray for her tonight as she recovers.';
 
 test('"today" and "tonight" for the same thing stay one event', async () => {
   openai.responses.entities = entityReply({
