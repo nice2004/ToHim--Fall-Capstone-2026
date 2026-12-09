@@ -178,6 +178,13 @@ export async function cacheCalendarEvents(events) {
   });
 }
 
+/** Drop a deleted event so it doesn't come back from the offline copy. */
+export async function removeCachedCalendarEvent(id) {
+  await initLocalDb();
+  const db = await getDb();
+  await db.runAsync('DELETE FROM calendar_events_cache WHERE id = ?', [id]);
+}
+
 export async function getCachedCalendarEvents(startDate, endDate) {
   await initLocalDb();
   const db = await getDb();

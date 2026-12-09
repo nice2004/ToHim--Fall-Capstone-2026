@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { calendarAPI, personAPI } from '../services/api';
-import { cacheCalendarEvents, getCachedCalendarEvents } from '../services/localDb';
+import { cacheCalendarEvents, getCachedCalendarEvents, removeCachedCalendarEvent } from '../services/localDb';
 import { getLastSyncAt } from '../services/syncService';
 import { RADIUS, REMINDER_COLOR } from '../theme';
 import { useTheme } from '../context/ThemeContext';
@@ -61,6 +61,7 @@ export default function CalendarScreen({ navigation }) {
   const [editEventDate, setEditEventDate] = useState('');
   const [editEventSummary, setEditEventSummary] = useState('');
   const [isSavingEventEdit, setIsSavingEventEdit] = useState(false);
+  const [isDeletingEvent, setIsDeletingEvent] = useState(false);
   const [editingEvent, setEditingEvent] = useState(null);
   const [editYear, setEditYear] = useState(new Date().getFullYear());
   const [editMonth, setEditMonth] = useState(new Date().getMonth() + 1);
@@ -649,6 +650,41 @@ export default function CalendarScreen({ navigation }) {
     }
   };
 
+  const handleDeleteEvent = () => {
+    if (!editingEvent) return;
+    const eventId = editingEvent.id;
+    Alert.alert(
+      'Delete this event?',
+      'It will be removed from your Calendar. The prayer request itself is kept.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            setIsDeletingEvent(true);
+            try {
+              await calendarAPI.deleteEvent(eventId);
+              try {
+                await removeCachedCalendarEvent(eventId);
+              } catch (cacheError) {
+                console.warn('[CalendarScreen] Could not clear deleted event from cache:', cacheError?.message || cacheError);
+              }
+              setShowEditEventModal(false);
+              setEditingEvent(null);
+              await Promise.all([loadEvents(), loadUpcoming()]);
+            } catch (error) {
+              console.error('[CalendarScreen] Error deleting event:', error);
+              Alert.alert('Error', error.response?.data?.error || 'Failed to delete event');
+            } finally {
+              setIsDeletingEvent(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const daysInCurrentMonth = new Date(editYear, editMonth, 0).getDate();
   const clampDay = (day) => Math.max(1, Math.min(day, daysInCurrentMonth));
   const changeYear = (delta) => {
@@ -888,7 +924,7 @@ export default function CalendarScreen({ navigation }) {
         animationType="slide"
         accessibilityViewIsModal={Platform.OS === 'ios'}
         onRequestClose={() => {
-          if (!isSavingEventEdit) {
+          if (!isSavingEventEdit && !isDeletingEvent) {
             setShowEditEventModal(false);
             setEditingEvent(null);
           }
@@ -1038,7 +1074,7 @@ export default function CalendarScreen({ navigation }) {
               <View style={styles.editButtonsRow}>
                 <TouchableOpacity
                   style={[styles.editActionButton, styles.editCancelButton]}
-                  disabled={isSavingEventEdit}
+                  disabled={isSavingEventEdit || isDeletingEvent}
                   onPress={() => {
                     setShowEditEventModal(false);
                     setEditingEvent(null);
@@ -1051,7 +1087,7 @@ export default function CalendarScreen({ navigation }) {
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.editActionButton, styles.editSaveButton]}
-                  disabled={isSavingEventEdit}
+                  disabled={isSavingEventEdit || isDeletingEvent}
                   onPress={handleSaveEventEdit}
                   accessibilityRole="button"
                   accessibilityLabel="Save event"
@@ -1060,6 +1096,17 @@ export default function CalendarScreen({ navigation }) {
                   <Text style={styles.editSaveText}>{isSavingEventEdit ? 'Saving...' : 'Save'}</Text>
                 </TouchableOpacity>
               </View>
+              <TouchableOpacity
+                style={styles.editDeleteButton}
+                disabled={isSavingEventEdit || isDeletingEvent}
+                onPress={handleDeleteEvent}
+                accessibilityRole="button"
+                accessibilityLabel="Delete event"
+                accessibilityHint="Removes this event from your Calendar"
+                accessibilityState={{ disabled: isSavingEventEdit || isDeletingEvent }}
+              >
+                <Text style={styles.editDeleteText}>{isDeletingEvent ? 'Deleting...' : 'Delete Event'}</Text>
+              </TouchableOpacity>
             </GlassSurface>
           </KeyboardAvoidingView>
         </View>
@@ -1530,6 +1577,15 @@ function createStyles(colors) {
   },
   editSaveText: {
     color: '#fff',
+    fontWeight: '700',
+  },
+  editDeleteButton: {
+    marginTop: 10,
+    paddingVertical: 11,
+    alignItems: 'center',
+  },
+  editDeleteText: {
+    color: colors.danger,
     fontWeight: '700',
   },
 });
