@@ -132,6 +132,22 @@ function resolveRelativeDate(phrase, todayYmd) {
   return null;
 }
 
+// Spans of time, not days: "next week", "this month", "in a few weeks". Picking a day for them
+// (next week -> Monday) would put a made-up date on the calendar, so they get none.
+const VAGUE_RE = new RegExp(
+  '^(?:sometime\\s+|later\\s+)?(?:' +
+    '(?:next|this)\\s+(?:week|month|year)' +
+    '|in\\s+(?:a\\s+few|the\\s+next\\s+few|the\\s+coming|a\\s+couple(?:\\s+of)?)\\s+months' +
+    '|in\\s+(?:a\\s+few|the\\s+next\\s+few|the\\s+coming)\\s+weeks' +
+  ')$',
+  'i'
+);
+
+/** True when the whole phrase is a vague span ("next week", "next month") rather than a day. */
+function isVagueDatePhrase(phrase) {
+  return VAGUE_RE.test(String(phrase || '').trim().replace(/[.,!?]+$/, ''));
+}
+
 /**
  * Add any detected phrases the AI's date list doesn't already cover.
  * @param {{ dateString?: string }[] | string[]} aiDates
@@ -148,4 +164,11 @@ function mergeDetectedDates(aiDates, text) {
   return list;
 }
 
-module.exports = { localYmd, addDays, detectRelativeDates, resolveRelativeDate, mergeDetectedDates };
+module.exports = {
+  localYmd,
+  addDays,
+  detectRelativeDates,
+  resolveRelativeDate,
+  mergeDetectedDates,
+  isVagueDatePhrase,
+};

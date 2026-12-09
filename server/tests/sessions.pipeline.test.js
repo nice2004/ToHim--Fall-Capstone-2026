@@ -419,7 +419,55 @@ test('"past" means before the user\'s own today, not the server\'s (UTC) today',
   assert.deepEqual(referenced.map((e) => e.eventDate), ['2026-11-14']);
 });
 
-const surgeryTodayTonight ='Katie has surgery today. Please pray for her tonight as she recovers.';
+const newJobNextWeek = 'Katie starts her new job next week. Pray it goes well.';
+
+test('"next week" makes no calendar event, and the note keeps the words', async () => {
+  openai.responses.entities = entityReply({
+    ...katie,
+    segment: newJobNextWeek,
+    dates: [{ dateString: 'next week', context: "Katie's new job" }],
+  });
+  openai.responses.notes = 'Praying Katie settles in well as she starts her new job next week.';
+
+  await postSession({ transcript: newJobNextWeek, ...californiaEvening });
+  await waitForBackgroundProcessing();
+
+  assert.deepEqual(repo.calendarEvents.filter((e) => e.eventType === 'referenced'), []);
+  assert.match(repo.sessions[0].notes, /new job next week\./);
+  assert.equal(openai.callsOf('dates').length, 0, 'decided without a model call');
+});
+
+test('a vague date gets no event even if the model picks a day for it', async () => {
+  const text = 'Katie starts her new job next month and graduates on March 3.';
+  openai.responses.entities = entityReply({
+    ...katie,
+    segment: text,
+    dates: [
+      { dateString: 'next month', context: "Katie's new job" },
+      { dateString: 'March 3', context: "Katie's graduation" },
+    ],
+  });
+  // An old-style answer: "next month" -> the 1st.
+  openai.responses.dates = JSON.stringify({
+    normalizedDates: [
+      { original: 'next month', normalized: '2026-12-01' },
+      { original: 'March 3', normalized: '2027-03-03' },
+    ],
+  });
+  openai.responses.notes = text;
+
+  await postSession({ transcript: text, ...californiaEvening });
+  await waitForBackgroundProcessing();
+
+  const referenced = repo.calendarEvents.filter((e) => e.eventType === 'referenced');
+  assert.deepEqual(referenced.map((e) => e.eventDate), ['2027-03-03']);
+  assert.match(repo.sessions[0].notes, /new job next month/);
+  const [datesCall] = openai.callsOf('dates');
+  const prompt = datesCall.params.messages.map((m) => m.content).join('\n');
+  assert.doesNotMatch(prompt, /Monday of next week|first day of next month/);
+});
+
+const surgeryTodayTonight = 'Katie has surgery today. Please pray for her tonight as she recovers.';
 
 test('"today" and "tonight" for the same thing stay one event', async () => {
   openai.responses.entities = entityReply({

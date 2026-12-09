@@ -6,6 +6,7 @@ const {
   detectRelativeDates,
   resolveRelativeDate,
   mergeDetectedDates,
+  isVagueDatePhrase,
 } = require('../utils/relativeDates');
 
 // 2026-11-14 is a Saturday.
@@ -39,6 +40,21 @@ test('leaves vague or absolute dates to the AI', () => {
   for (const phrase of ['next week', 'someday', 'March 3', 'this weekend', 'tomorrow or March 3', '']) {
     assert.equal(resolveRelativeDate(phrase, TODAY), null, phrase);
   }
+});
+
+test('recognizes vague spans that should get no calendar day', () => {
+  const vague = [
+    'next week', 'Next Week', 'this week', 'later this week', 'sometime next week', 'next month',
+    'this month', 'later this month', 'next year', 'in a few weeks', 'in a few months',
+    'in a couple of months', 'next week.',
+  ];
+  for (const phrase of vague) assert.equal(isVagueDatePhrase(phrase), true, phrase);
+
+  const specific = [
+    'next Friday', 'next weekend', 'this weekend', 'next week on Wednesday', 'in a couple of weeks',
+    'in 3 weeks', 'tomorrow', 'March 3', 'end of the month', '',
+  ];
+  for (const phrase of specific) assert.equal(isVagueDatePhrase(phrase), false, phrase);
 });
 
 test('finds the date phrase in a natural prayer request', () => {
