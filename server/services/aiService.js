@@ -46,6 +46,10 @@ function stripModelPreamble(text) {
   return out;
 }
 
+// Ask ToHim answers normally take a few seconds. A shorter limit than the default leaves room for
+// one retry (routes/queries.js) inside the app's 90-second request timeout.
+const QUERY_ANSWER_TIMEOUT_MS = 30000;
+
 // Helper function to wrap OpenAI calls with timeout and better error handling
 async function callOpenAIWithTimeout(apiCall, timeoutMs = 60000) {
   let timer;
@@ -972,7 +976,8 @@ If you have enough information in the context to answer, answer clearly. Otherwi
             { role: "user", content: prompt }
           ],
           temperature: 0.35
-        })
+        }),
+        QUERY_ANSWER_TIMEOUT_MS
       );
 
       return response.choices[0].message.content;
@@ -1108,7 +1113,8 @@ Respond in a conversational, friendly tone.`;
             { role: 'user', content: prompt },
           ],
           temperature: 0.35,
-        })
+        }),
+        QUERY_ANSWER_TIMEOUT_MS
       );
 
       const raw = response.choices[0]?.message?.content;
@@ -1201,7 +1207,8 @@ Instructions:
             { role: 'user', content: prompt }
           ],
           temperature: 0.35
-        })
+        }),
+        QUERY_ANSWER_TIMEOUT_MS
       );
 
       return response.choices[0].message.content;
@@ -1266,7 +1273,8 @@ Return only the person's full name exactly as listed above, or "null".`;
             { role: "user", content: prompt }
           ],
           temperature: 0.2
-        })
+        }),
+        QUERY_ANSWER_TIMEOUT_MS
       );
 
       const personName = response.choices[0].message.content.trim();
