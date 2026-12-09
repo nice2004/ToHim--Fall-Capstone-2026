@@ -161,7 +161,12 @@ async function processSessionInBackground({
           'referenced',
           dateInfo.normalized, // date-only (YYYY-MM-DD) to avoid timezone drift
           dateInfo.context || `Event on ${dateInfo.readable || dateInfo.normalized}`,
-          fallbackEventLabel({ context: dateInfo.context, summary: transcript, personName: person.full_name })
+          fallbackEventLabel({
+            context: dateInfo.context,
+            summary: transcript,
+            personName: person.full_name,
+            datePhrase: dateInfo.original,
+          })
         );
         referencedEvents.push({ event, dateInfo });
       } catch (calendarError) {

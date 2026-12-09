@@ -40,3 +40,23 @@ test('falls back from the date context to the summary', () => {
   );
   assert.equal(fallbackEventLabel({ context: null, summary: 'Praying for peace.', personName: 'Ella' }), null);
 });
+
+test('labels each date from the words nearest it, not the first event word in the sentence', () => {
+  const sentence = 'She had surgery last Friday and has a checkup Friday';
+  // The "Friday" event is the checkup; "last Friday" belongs to the surgery.
+  assert.equal(fallbackEventLabel({ context: sentence, personName: 'Katie', datePhrase: 'Friday' }), 'Checkup');
+  assert.equal(fallbackEventLabel({ context: sentence, personName: 'Katie', datePhrase: 'last Friday' }), 'Surgery');
+  // Same rule when only the summary (the whole transcript) has the event word.
+  assert.equal(
+    fallbackEventLabel({ context: 'Friday', summary: `Katie: ${sentence}.`, personName: 'Katie', datePhrase: 'Friday' }),
+    'Checkup'
+  );
+  // Nearest phrase still keeps the meaningful word in front ("job interview").
+  assert.equal(
+    labelFromText('Her exam went well and Josh has a job interview tomorrow', 'Josh', 'tomorrow'),
+    'Job interview'
+  );
+  // Without a date phrase (or when it is not in the text), the first event word still wins.
+  assert.equal(labelFromText(sentence, 'Katie'), 'Surgery');
+  assert.equal(labelFromText(sentence, 'Katie', 'Monday'), 'Surgery');
+});
