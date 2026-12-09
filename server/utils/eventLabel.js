@@ -13,7 +13,7 @@ const EVENT_WORDS = [
   'chemo', 'chemotherapy', 'treatment', 'therapy', 'appointment', 'checkup', 'check-up',
   'results', 'diagnosis', 'presentation', 'speech', 'recital', 'concert', 'performance',
   'audition', 'tryout', 'tryouts', 'game', 'match', 'tournament', 'race', 'competition',
-  'flight', 'trip', 'move', 'wedding', 'funeral', 'memorial', 'birthday', 'anniversary',
+  'flight', 'trip', 'move', 'moves', 'moving', 'wedding', 'funeral', 'memorial', 'birthday', 'anniversary',
   'graduation', 'ceremony', 'baptism', 'retreat', 'conference', 'meeting', 'deadline',
   'court date', 'hearing', 'trial', 'deployment', 'defense', 'first day', 'last day',
   'shift', 'visit', 'party', 'service', 'due date', 'delivery',

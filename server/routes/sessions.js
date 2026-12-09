@@ -149,10 +149,20 @@ async function processSessionInBackground({
     // seconds. They start with a rule-based label and the date's context as the summary; the
     // AI summary and label replace those at the end of processing.
     const referencedEvents = [];
-    const eventDays = new Set(); // one event per day per request ("today" + "tonight")
+    // One event per thing per day: "surgery today" + "pray tonight" is one event, but a driving
+    // test and a move on the same day are two. Same day + same rule-based label = same thing.
+    const savedEvents = new Set();
     for (const dateInfo of normalizedDates) {
-      if (!dateInfo.normalized || eventDays.has(dateInfo.normalized)) continue;
-      eventDays.add(dateInfo.normalized);
+      if (!dateInfo.normalized) continue;
+      const label = fallbackEventLabel({
+        context: dateInfo.context,
+        summary: transcript,
+        personName: person.full_name,
+        datePhrase: dateInfo.original,
+      });
+      const eventKey = `${dateInfo.normalized}|${(label || '').toLowerCase()}`;
+      if (savedEvents.has(eventKey)) continue;
+      savedEvents.add(eventKey);
       try {
         const event = await userRepo.createCalendarEvent(
           userId,
@@ -161,12 +171,7 @@ async function processSessionInBackground({
           'referenced',
           dateInfo.normalized, // date-only (YYYY-MM-DD) to avoid timezone drift
           dateInfo.context || `Event on ${dateInfo.readable || dateInfo.normalized}`,
-          fallbackEventLabel({
-            context: dateInfo.context,
-            summary: transcript,
-            personName: person.full_name,
-            datePhrase: dateInfo.original,
-          })
+          label
         );
         referencedEvents.push({ event, dateInfo });
       } catch (calendarError) {

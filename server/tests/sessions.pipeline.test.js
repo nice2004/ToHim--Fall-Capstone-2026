@@ -331,6 +331,82 @@ test('the AI\'s answer is kept for dates the safety net does not handle', async 
   assert.deepEqual(referenced.map((e) => e.eventDate), ['2027-03-03']);
 });
 
+// 9:00 AM on Tuesday, Nov 17 in California: "Friday" and "in 3 days" are both Nov 20.
+const californiaTuesday = {
+  clientLocalNow: '2026-11-17T17:00:00.000Z',
+  clientTimeZone: 'America/Los_Angeles',
+};
+const samTestAndMove = 'Please pray for Sam. He has his driving test on Friday and he moves in 3 days.';
+const sam = { personName: 'Sam', firstName: 'Sam', lastName: null, facts: [], summary: 'Sam has a busy week' };
+
+test('two different events on the same day are both saved', async () => {
+  openai.responses.entities = entityReply({
+    ...sam,
+    segment: samTestAndMove,
+    dates: [
+      { dateString: 'on Friday', context: "Sam's driving test" },
+      { dateString: 'in 3 days', context: 'Sam moves into his new apartment' },
+    ],
+  });
+  openai.responses.eventLabel = new Error('OpenAI is down'); // keep the rule-based labels
+
+  await postSession({ transcript: samTestAndMove, ...californiaTuesday });
+  await waitForBackgroundProcessing();
+
+  const referenced = repo.calendarEvents.filter((e) => e.eventType === 'referenced');
+  assert.deepEqual(
+    referenced.map((e) => [e.eventDate, e.label]),
+    [['2026-11-20', 'Driving test'], ['2026-11-20', 'Moves']]
+  );
+});
+
+test('two different events on the same day are both saved when only the safety net finds them', async () => {
+  openai.responses.entities = entityReply({ ...sam, segment: samTestAndMove, dates: [] });
+  openai.responses.personInfo = new Error('OpenAI is down');
+  openai.responses.eventLabel = new Error('OpenAI is down');
+
+  await postSession({ transcript: samTestAndMove, ...californiaTuesday });
+  await waitForBackgroundProcessing();
+
+  const referenced = repo.calendarEvents.filter((e) => e.eventType === 'referenced');
+  assert.deepEqual(
+    referenced.map((e) => [e.eventDate, e.label]).sort(),
+    [['2026-11-20', 'Driving test'], ['2026-11-20', 'Moves']]
+  );
+});
+
+const surgeryTodayTonight = 'Katie has surgery today. Please pray for her tonight as she recovers.';
+
+test('"today" and "tonight" for the same thing stay one event', async () => {
+  openai.responses.entities = entityReply({
+    ...katie,
+    segment: surgeryTodayTonight,
+    dates: [
+      { dateString: 'today', context: "Katie's surgery" },
+      { dateString: 'tonight', context: 'praying for Katie as she recovers' },
+    ],
+  });
+  openai.responses.eventLabel = new Error('OpenAI is down');
+
+  await postSession({ transcript: surgeryTodayTonight, ...californiaEvening });
+  await waitForBackgroundProcessing();
+
+  const referenced = repo.calendarEvents.filter((e) => e.eventType === 'referenced');
+  assert.deepEqual(referenced.map((e) => [e.eventDate, e.label]), [['2026-11-14', 'Surgery']]);
+});
+
+test('"today" and "tonight" stay one event when only the safety net finds them', async () => {
+  openai.responses.entities = entityReply({ ...katie, segment: surgeryTodayTonight, dates: [] });
+  openai.responses.personInfo = new Error('OpenAI is down');
+  openai.responses.eventLabel = new Error('OpenAI is down');
+
+  await postSession({ transcript: surgeryTodayTonight, ...californiaEvening });
+  await waitForBackgroundProcessing();
+
+  const referenced = repo.calendarEvents.filter((e) => e.eventType === 'referenced');
+  assert.deepEqual(referenced.map((e) => [e.eventDate, e.label]), [['2026-11-14', 'Surgery']]);
+});
+
 test('falls back to the original words as the note when note generation fails', async () => {
   openai.responses.entities = entityReply(katie);
   openai.responses.notes = new Error('OpenAI is down');
