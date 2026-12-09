@@ -195,6 +195,9 @@ service built from this repo: build command `npm install`, start command
   class server has no email provider. Password reset also needs email, so it
   doesn't work in this mode. To send real codes instead, remove this and set
   `RESEND_API_KEY` and `RESEND_FROM_EMAIL` (from a domain verified in Resend).
+- `TRUST_PROXY` (optional) — how many proxies sit in front of the server. The
+  default, 1, fits Render's load balancer and keeps login/reset rate limits per
+  user. Raise it only if another proxy (e.g. a CDN) is added in front.
 
 On Render's free plan the service sleeps after 15 minutes without traffic, so
 the first request after that can take up to a minute.

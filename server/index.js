@@ -3,8 +3,13 @@ const cors = require('cors');
 const bodyParser = require('body-parser');
 require('dotenv').config();
 
+const { configureTrustProxy } = require('./utils/trustProxy');
+
 const app = express();
 const PORT = process.env.PORT || 3000;
+
+// Behind Render's proxy: make req.ip the user's address so rate limits are per user.
+configureTrustProxy(app);
 
 // Request logging middleware
 app.use((req, res, next) => {
