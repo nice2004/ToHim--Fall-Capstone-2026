@@ -4,6 +4,7 @@
  *
  * Copy of server/utils/eventLabel.js (keep the two in sync). The server saves a label on new
  * events; the app uses this for events saved before labels existed, or when the label is missing.
+ * server/tests/eventLabel.sync.test.js fails if the two copies' logic differs.
  */
 
 const EVENT_WORDS = [

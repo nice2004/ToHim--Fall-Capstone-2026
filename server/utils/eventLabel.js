@@ -4,6 +4,7 @@
  *
  * The server asks the model for a label first; this is the rule-based fallback, and the mobile
  * app keeps an identical copy (mobile/utils/eventLabel.js) for events saved before labels existed.
+ * Change both copies together; server/tests/eventLabel.sync.test.js fails if their logic differs.
  */
 
 const EVENT_WORDS = [
