@@ -87,7 +87,7 @@ async function ask(query) {
 test('a busy OpenAI is retried once and the user gets the answer', async () => {
   openaiReplies((n) => (n === 1 ? rateLimited() : 'You last prayed for Katie on November 14, 2026.'));
 
-  const res = await ask('When did I last pray for Katie?');
+  const res = await ask('How is Katie doing lately?');
 
   assert.equal(res.status, 200);
   assert.equal(res.body.answer, 'You last prayed for Katie on November 14, 2026.');
@@ -100,7 +100,7 @@ test('a busy OpenAI is retried once and the user gets the answer', async () => {
 test('a timed-out answer is retried once too', async () => {
   openaiReplies((n) => (n === 1 ? timedOut() : 'Answer after a timeout.'));
 
-  const res = await ask('When did I last pray for Katie?');
+  const res = await ask('How is Katie doing lately?');
 
   assert.equal(res.status, 200);
   assert.equal(res.body.answer, 'Answer after a timeout.');
@@ -109,7 +109,7 @@ test('a timed-out answer is retried once too', async () => {
 test('still busy after the retry: a clear "try again" message, not "Failed to process query"', async () => {
   openaiReplies(() => rateLimited());
 
-  const res = await ask('When did I last pray for Katie?');
+  const res = await ask('How is Katie doing lately?');
 
   assert.equal(res.status, 503);
   assert.equal(res.body.code, 'ai_busy');
@@ -122,7 +122,7 @@ test('no retry when there is not enough time left for a second attempt', async (
   queriesRouter.retrySettings.retryIfStartedWithinMs = 0;
   openaiReplies((n) => (n === 1 ? rateLimited() : 'too late'));
 
-  const res = await ask('When did I last pray for Katie?');
+  const res = await ask('How is Katie doing lately?');
 
   assert.equal(res.status, 503);
   assert.equal(openai.calls.length, 1);
@@ -132,7 +132,7 @@ test('other errors are not retried and get a plain "please try again" message', 
   vectorStore.enabled = false; // legacy path: person match, then the answer
   openaiReplies(() => new Error('Unexpected model output'));
 
-  const res = await ask('When did I last pray for Katie?');
+  const res = await ask('How is Katie doing lately?');
 
   assert.equal(res.status, 500);
   assert.equal(res.body.code, 'query_failed');

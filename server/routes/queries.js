@@ -6,6 +6,12 @@ const vectorStore = require('../services/vectorStore');
 const metrics = require('../metrics');
 const { authenticateToken } = require('../middleware/auth');
 const { isRetryableAiError } = require('../utils/aiErrors');
+const {
+  parseLastPrayedQuestion,
+  findPersonForName,
+  newestPrayer,
+  lastPrayedAnswer,
+} = require('../utils/lastPrayed');
 
 // All routes require authentication
 router.use(authenticateToken);
@@ -29,8 +35,39 @@ const MESSAGES = {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Answer a question: group, vector search, then the legacy full-data path. */
-async function answerQuestion({ userId, query, personId }) {
+/**
+ * "When did I last pray for Katie?" from the database (newest request or journal reflection).
+ * Returns null, so the AI path answers instead, unless the question matches the strict pattern
+ * and the name points at exactly one of the user's people.
+ */
+async function answerLastPrayed({ userId, query, timeZone }) {
+  const name = parseLastPrayedQuestion(query);
+  if (!name) return null;
+  try {
+    const person = findPersonForName(await userRepo.getAllPersons(userId), name);
+    if (!person) return null;
+    const [sessions, reflections] = await Promise.all([
+      userRepo.getSessionsByPerson(userId, person.id),
+      userRepo.getReflectionsForPerson(userId, person.id),
+    ]);
+    const newest = newestPrayer({ sessions, reflections, timeZone });
+    return {
+      path: 'last-prayed',
+      answer: lastPrayedAnswer(person.full_name, newest),
+      personId: person.id,
+      personName: person.full_name,
+    };
+  } catch (error) {
+    console.warn('[Queries] Last-prayed lookup failed; using the AI path:', error.message);
+    return null;
+  }
+}
+
+/** Answer a question: last-prayed lookup, group, vector search, then the legacy full-data path. */
+async function answerQuestion({ userId, query, personId, timeZone }) {
+  const lastPrayed = await answerLastPrayed({ userId, query, timeZone });
+  if (lastPrayed) return lastPrayed;
+
   // GROUP QUERY: verify full member list from DB, then get enriched info for each person
   try {
     const lowerQuery = query.toLowerCase();
@@ -205,6 +242,8 @@ router.post('/', async (req, res) => {
     }
 
     const userId = req.user.id;
+    // Sent by the app (like sessions); older builds don't, and dates use the server's zone.
+    const timeZone = typeof req.body.clientTimeZone === 'string' ? req.body.clientTimeZone : null;
 
     let result;
     let attempts = 0;
@@ -212,7 +251,7 @@ router.post('/', async (req, res) => {
       attempts += 1;
       try {
         // eslint-disable-next-line no-await-in-loop
-        result = await answerQuestion({ userId, query, personId });
+        result = await answerQuestion({ userId, query, personId, timeZone });
         break;
       } catch (error) {
         const canRetry =
