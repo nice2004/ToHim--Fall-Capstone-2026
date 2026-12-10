@@ -191,10 +191,12 @@ service built from this repo: build command `npm install`, start command
 `PORT`, which Render sets), plus:
 - `JWT_SECRET` — a long random string (without it the server signs logins
   with a public default).
-- `SKIP_EMAIL_VERIFICATION=true` — sign-up skips the emailed code, since the
-  class server has no email provider. Password reset also needs email, so it
-  doesn't work in this mode. To send real codes instead, remove this and set
-  `RESEND_API_KEY` and `RESEND_FROM_EMAIL` (from a domain verified in Resend).
+- `RESEND_API_KEY` and `RESEND_FROM_EMAIL` (from a domain verified in Resend)
+  — needed to email codes: password reset, sign-up verification, and adding an
+  email to an older account. Without them, sign-up skips the emailed code and
+  the other two tell the user email isn't set up yet.
+- `SKIP_EMAIL_VERIFICATION=true` (optional) — skip the sign-up code even when
+  Resend is configured. Remove it once Resend works to verify new accounts.
 - `TRUST_PROXY` (optional) — how many proxies sit in front of the server. The
   default, 1, fits Render's load balancer and keeps login/reset rate limits per
   user. Raise it only if another proxy (e.g. a CDN) is added in front.

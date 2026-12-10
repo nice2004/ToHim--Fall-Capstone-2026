@@ -50,6 +50,12 @@ function isEmailConfigured() {
 const RESET_EMAIL_UNAVAILABLE =
   "Password reset by email isn't set up yet, so we can't send you a code. " +
   'Please contact the ToHim team to reset your password.';
+const VERIFY_EMAIL_UNAVAILABLE =
+  "Email verification isn't set up yet, so we can't send you a code. " +
+  'You can keep using ToHim without it.';
+const ADD_EMAIL_UNAVAILABLE =
+  "Adding an email isn't available yet because ToHim can't send email right now. " +
+  "Tap 'Skip for now' to continue.";
 
 async function sendEmail({
   to,
@@ -189,10 +195,10 @@ router.post('/register', async (req, res) => {
     // Create user in unverified state
     const user = await userRepo.createUser(username, passwordHash, email.trim(), null, true);
 
-    // Class-testing deployments have no email provider, so testers could never receive a code.
-    // With SKIP_EMAIL_VERIFICATION=true the account is usable immediately (signed in, like
-    // /register/verify-code). Note that password reset still needs email to work.
-    if (process.env.SKIP_EMAIL_VERIFICATION === 'true') {
+    // Skip the emailed code when it can't arrive: SKIP_EMAIL_VERIFICATION=true, or no email
+    // provider (Resend) configured. The account is usable immediately (signed in, like
+    // /register/verify-code), instead of waiting on a code that was never sent.
+    if (process.env.SKIP_EMAIL_VERIFICATION === 'true' || !isEmailConfigured()) {
       await userRepo.markUserEmailVerified(user.id);
       const token = jwt.sign(
         { userId: user.id, username: user.username },
@@ -297,6 +303,9 @@ router.post('/register/resend-code', async (req, res) => {
   try {
     if (applyRateLimit(req, 'resend-code', 8, 15 * 60 * 1000)) {
       return res.status(429).json({ error: 'Too many attempts. Please try again later.' });
+    }
+    if (!isEmailConfigured()) {
+      return res.status(503).json({ error: VERIFY_EMAIL_UNAVAILABLE, code: 'email_unavailable' });
     }
     await userRepo.ensureAuthSchema();
     const { email } = req.body;
@@ -477,6 +486,10 @@ router.post('/email-upgrade/request-code', authenticateToken, async (req, res) =
   try {
     if (applyRateLimit(req, 'email-upgrade-request', 8, 15 * 60 * 1000)) {
       return res.status(429).json({ error: 'Too many attempts. Please try again later.' });
+    }
+    // Checked before saving the email, so the account isn't left with an address it can't verify.
+    if (!isEmailConfigured()) {
+      return res.status(503).json({ error: ADD_EMAIL_UNAVAILABLE, code: 'email_unavailable' });
     }
     await userRepo.ensureAuthSchema();
     const { email } = req.body;
