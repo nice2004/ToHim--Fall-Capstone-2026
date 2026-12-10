@@ -42,6 +42,15 @@ function hashCode(code) {
   return crypto.createHash('sha256').update(String(code)).digest('hex');
 }
 
+/** Whether the server can actually send email (Resend is configured). */
+function isEmailConfigured() {
+  return Boolean(process.env.RESEND_API_KEY && process.env.RESEND_FROM_EMAIL);
+}
+
+const RESET_EMAIL_UNAVAILABLE =
+  "Password reset by email isn't set up yet, so we can't send you a code. " +
+  'Please contact the ToHim team to reset your password.';
+
 async function sendEmail({
   to,
   subject,
@@ -52,7 +61,7 @@ async function sendEmail({
   const replyToEmail = process.env.RESEND_REPLY_TO_EMAIL;
 
   // Keep a dev fallback if Resend isn't configured yet.
-  if (!resendApiKey || !fromEmail) {
+  if (!isEmailConfigured()) {
     console.log('[Auth][Email dev fallback] RESEND_API_KEY/RESEND_FROM_EMAIL missing.');
     console.log('[Auth][Email dev fallback] To:', to);
     console.log('[Auth][Email dev fallback] Subject:', subject);
@@ -393,6 +402,11 @@ router.post('/password-reset/request', async (req, res) => {
   try {
     if (applyRateLimit(req, 'password-reset-request', 8, 15 * 60 * 1000)) {
       return res.status(429).json({ error: 'Too many attempts. Please try again later.' });
+    }
+    // Without an email provider the code would only reach the server log. Say so, instead of
+    // telling the user a code is on its way.
+    if (!isEmailConfigured()) {
+      return res.status(503).json({ error: RESET_EMAIL_UNAVAILABLE, code: 'email_unavailable' });
     }
     await userRepo.ensureAuthSchema();
     const { identifier } = req.body;

@@ -215,6 +215,24 @@ function installFakeRepo() {
       repo.sessions.push(session);
       return session;
     },
+    async getSessionsByPerson(userId, personId) {
+      return repo.sessions
+        .filter((s) => s.user_id === userId && s.person_id === personId)
+        .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    },
+    // Same shape as postgres.getReflectionsForPerson (oldest first).
+    async getReflectionsForPerson(userId, personId) {
+      return repo.journalLinks
+        .filter((l) => l.user_id === userId && l.person_id === personId)
+        .map((l) => {
+          const entry = repo.journalEntries.find((e) => e.id === l.entry_id && e.user_id === userId);
+          return entry
+            ? { entry_id: entry.id, excerpt: l.excerpt, entry_date: entry.entry_date, created_at: entry.created_at }
+            : null;
+        })
+        .filter(Boolean)
+        .sort((a, b) => a.entry_date.localeCompare(b.entry_date) || String(a.created_at).localeCompare(String(b.created_at)));
+    },
     async getSessionById(userId, sessionId) {
       const session = repo.sessions.find((s) => s.user_id === userId && s.id === sessionId);
       return session ? { ...session } : null;

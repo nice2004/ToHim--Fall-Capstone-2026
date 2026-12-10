@@ -33,6 +33,20 @@ function stripMarkdownForSpeech(text) {
     .trim();
 }
 
+/** A message the user can act on, instead of "Failed to process query". */
+function askErrorMessage(error) {
+  const serverMessage = error?.response?.data?.error;
+  if (serverMessage && serverMessage !== 'Failed to process query') return serverMessage;
+  if (error?.code === 'ECONNABORTED') {
+    return 'ToHim took too long to answer. Please try again in a moment.';
+  }
+  if (!error?.response) {
+    return "Couldn't reach ToHim. Check your internet connection and try again. " +
+      "If ToHim hasn't been used for a while, the first try can take up to a minute.";
+  }
+  return 'Something went wrong while answering your question. Please try again in a moment.';
+}
+
 export default function RemindMeScreen() {
   const { colors, shadow } = useTheme();
   const styles = useMemo(() => createStyles(colors, shadow), [colors, shadow]);
@@ -98,8 +112,7 @@ export default function RemindMeScreen() {
       }
     } catch (error) {
       console.error('Error processing query:', error);
-      const errorMessage = error.response?.data?.error || 'Failed to process query';
-      Alert.alert('Error', errorMessage);
+      Alert.alert("Couldn't answer that", askErrorMessage(error));
     } finally {
       setIsProcessing(false);
     }

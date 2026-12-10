@@ -404,7 +404,12 @@ export const bibleAPI = {
 export const queryAPI = {
   ask: async (query, personId = null) => {
     try {
-      const response = await api.post('/queries', { query, personId });
+      const response = await api.post('/queries', {
+        query,
+        personId,
+        // So "When did I last pray for Katie?" shows the user's own calendar day.
+        clientTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || null,
+      });
       return response.data;
     } catch (error) {
       console.error('Error processing query:', error);
