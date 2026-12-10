@@ -15,7 +15,7 @@
       "bundleIdentifier": "com.ellamcmillan.tohim",
       "buildNumber": "2",
       "infoPlist": {
-        "NSMicrophoneUsageDescription": "ToHim needs access to your microphone to record voice interactions.",
+        "NSMicrophoneUsageDescription": "ToHim uses the microphone so you can record prayer requests and ask questions by voice.",
         "NSSpeechRecognitionUsageDescription": "ToHim uses speech recognition to process your voice input.",
         "ITSAppUsesNonExemptEncryption": false
       }

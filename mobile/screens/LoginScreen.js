@@ -36,7 +36,8 @@ export default function LoginScreen({ navigation, onLogin }) {
   const [awaitingUpgradeCode, setAwaitingUpgradeCode] = useState(false);
   const [pendingLoginOptions, setPendingLoginOptions] = useState(null);
   const [agreedToPrivacy, setAgreedToPrivacy] = useState(false);
-  const privacyUrl = 'https://davidoyebade.github.io/thim-support/privacy.html';
+  // Published from docs/ with GitHub Pages (main branch, /docs folder).
+  const privacyUrl = 'https://nice2004.github.io/ToHim--Fall-Capstone-2026/privacy.html';
 
   const handleSubmit = async () => {
     console.log('[LoginScreen] Submit clicked, isSignUp:', isSignUp);
