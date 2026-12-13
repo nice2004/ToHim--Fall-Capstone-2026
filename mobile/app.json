@@ -11,7 +11,7 @@
       "**/*"
     ],
     "ios": {
-      "supportsTablet": true,
+      "supportsTablet": false,
       "bundleIdentifier": "com.ellamcmillan.tohim",
       "buildNumber": "2",
       "infoPlist": {
