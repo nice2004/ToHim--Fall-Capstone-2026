@@ -94,6 +94,10 @@ api.interceptors.request.use(
   }
 );
 
+// Shown to people when the server can't be reached (never developer instructions).
+export const CONNECT_ERROR_MESSAGE =
+  "Can't connect to ToHim right now. Please check your internet connection and try again.";
+
 // Helper function to check if response is HTML (ngrok error page)
 function isHtmlResponse(data) {
   if (typeof data === 'string') {
@@ -110,7 +114,7 @@ api.interceptors.response.use(
       console.error('[API] Received HTML instead of JSON - ngrok tunnel may be offline');
       console.error('[API] Response status:', response.status);
       console.error('[API] Response data preview:', typeof response.data === 'string' ? response.data.substring(0, 300) : 'Not a string');
-      const error = new Error('ngrok tunnel is offline. The backend server may not be running or ngrok needs to be restarted.');
+      const error = new Error(CONNECT_ERROR_MESSAGE);
       error.isHtmlResponse = true;
       error.originalData = typeof response.data === 'string' ? response.data.substring(0, 200) : response.data;
       error.response = response; // Include the response so we can check status
@@ -121,7 +125,7 @@ api.interceptors.response.use(
   (error) => {
     if (error.code === 'ECONNABORTED') {
       console.error('[API] Request timeout');
-      error.message = 'Request timed out. The server may be slow or unavailable. Please check if the backend is running.';
+      error.message = 'ToHim is taking too long to respond. Please try again.';
     } else if (error.code === 'ECONNREFUSED' || error.code === 'ENOTFOUND' || error.message === 'Network Error' || !error.response) {
       console.error('[API] Connection error:', error.message);
       console.error('[API] Error code:', error.code);
@@ -136,15 +140,9 @@ api.interceptors.response.use(
       });
       const currentUrl = error.config?.baseURL || API_BASE_URL;
 
-      if (error.message === 'Network Error' || !error.response) {
-        error.message = __DEV__
-          ? `Network Error: Cannot reach ${currentUrl}. This might be:\n1. ngrok tunnel is down (restart ngrok)\n2. SSL/certificate issue with ngrok\n3. Backend server not running on port 3000\n4. Try testing the URL in your phone's browser first`
-          : `Network Error: Cannot reach ${currentUrl}. Check your internet connection and try again. If it continues, the service may be temporarily unavailable. (Rebuild the app if this still shows an old URL.)`;
-      } else {
-        error.message = __DEV__
-          ? `Cannot connect to server at ${currentUrl}. Please check:\n1. Backend server is running (npm start)\n2. API URL is correct in mobile/services/api.js\n3. If using physical device, use your computer's IP address instead of localhost`
-          : `Cannot connect to server at ${currentUrl}. Please try again later.`;
-      }
+      error.message = __DEV__
+        ? `Cannot reach ${currentUrl}. Is the backend running?`
+        : CONNECT_ERROR_MESSAGE;
     } else if (error.response) {
       // Server responded with error status
       console.error('[API] Server error:', error.response.status);
@@ -157,7 +155,7 @@ api.interceptors.response.use(
       
       // Check if it's the ngrok HTML error page
       if (typeof error.response.data === 'string' && error.response.data.includes('ngrok')) {
-        error.message = 'ngrok tunnel is not connected to backend. Make sure backend is running on port 3000 and ngrok is forwarding to it.';
+        error.message = CONNECT_ERROR_MESSAGE;
       } else {
         error.message = error.response.data?.error || error.response.data?.details || `Server error: ${error.response.status}`;
         // Preserve needsClarification flag on error object for easy access
@@ -309,13 +307,13 @@ export const personAPI = {
       const response = await api.get('/persons');
       // Double-check for HTML response
       if (isHtmlResponse(response.data)) {
-        throw new Error('ngrok tunnel is offline. Please restart ngrok and ensure the backend server is running.');
+        throw new Error(CONNECT_ERROR_MESSAGE);
       }
       return response.data;
     } catch (error) {
       console.error('[personAPI] Error fetching persons:', error);
       if (error.isHtmlResponse || isHtmlResponse(error.originalData)) {
-        error.message = 'ngrok tunnel is offline. Please restart ngrok and ensure the backend server is running on port 3000.';
+        error.message = CONNECT_ERROR_MESSAGE;
       }
       throw error;
     }
@@ -326,13 +324,13 @@ export const personAPI = {
       const response = await api.get('/persons?includeGroups=true');
       // Double-check for HTML response
       if (isHtmlResponse(response.data)) {
-        throw new Error('ngrok tunnel is offline. Please restart ngrok and ensure the backend server is running.');
+        throw new Error(CONNECT_ERROR_MESSAGE);
       }
       return response.data;
     } catch (error) {
       console.error('[personAPI] Error fetching persons with groups:', error);
       if (error.isHtmlResponse || isHtmlResponse(error.originalData)) {
-        error.message = 'ngrok tunnel is offline. Please restart ngrok and ensure the backend server is running on port 3000.';
+        error.message = CONNECT_ERROR_MESSAGE;
       }
       throw error;
     }

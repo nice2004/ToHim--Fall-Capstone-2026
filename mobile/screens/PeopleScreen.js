@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as SecureStore from 'expo-secure-store';
-import { personAPI, groupsAPI } from '../services/api';
+import { personAPI, groupsAPI, CONNECT_ERROR_MESSAGE } from '../services/api';
 import { cachePersons, getCachedPersons } from '../services/localDb';
 import { getLastSyncAt } from '../services/syncService';
 import { RADIUS } from '../theme';
@@ -131,7 +131,7 @@ export default function PeopleScreen({ navigation }) {
       
       // Check if response is valid JSON (not HTML)
       if (typeof data === 'string' && (data.includes('<!DOCTYPE') || data.includes('<html'))) {
-        throw new Error('Received HTML response instead of JSON. ngrok tunnel may be offline.');
+        throw new Error(CONNECT_ERROR_MESSAGE);
       }
       
       console.log('[PeopleScreen] API response type:', typeof data);
@@ -157,15 +157,6 @@ export default function PeopleScreen({ navigation }) {
         response: error.response?.data ? (typeof error.response.data === 'string' ? error.response.data.substring(0, 200) : error.response.data) : 'No response',
         status: error.response?.status
       });
-      
-      // Show error alert for ngrok issues
-      if (error.message && error.message.includes('ngrok')) {
-        Alert.alert(
-          'Connection Error',
-          'Cannot connect to backend server. Please ensure:\n\n1. Backend server is running (npm start)\n2. ngrok is running and forwarding to port 3000\n3. Update the ngrok URL in mobile/services/api.js if it changed',
-          [{ text: 'OK' }]
-        );
-      }
       
       const cached = await getCachedPersons(shouldLoadWithGroups);
       setPersons(cached);
