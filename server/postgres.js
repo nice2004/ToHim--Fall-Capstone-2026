@@ -669,6 +669,21 @@ async function getAllGroups(userId) {
   return result.rows;
 }
 
+/** The groups one person belongs to (used when Ask ToHim answers about that person). */
+async function getGroupsForPerson(userId, personId) {
+  const result = await pool.query(
+    `
+    SELECT g.*
+    FROM groups g
+    INNER JOIN person_groups pg ON g.id = pg.group_id
+    WHERE pg.person_id = $1 AND g.user_id = $2
+    ORDER BY g.name ASC
+    `,
+    [personId, userId]
+  );
+  return result.rows;
+}
+
 async function getPersonsInGroup(userId, groupId) {
   const result = await pool.query(
     `
@@ -1669,6 +1684,7 @@ module.exports = {
   getAllPersonData,
   getAllPersonDataForPersonIds,
   getAllGroups,
+  getGroupsForPerson,
   getPersonsInGroup,
   getCalendarEvents,
   getCalendarEventsByDate,

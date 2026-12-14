@@ -11,6 +11,9 @@ const {
   findPersonForName,
   newestPrayer,
   lastPrayedAnswer,
+  parsePrayedForName,
+  isUnknownName,
+  notOnListAnswer,
 } = require('../utils/lastPrayed');
 
 // All routes require authentication
@@ -63,10 +66,36 @@ async function answerLastPrayed({ userId, query, timeZone }) {
   }
 }
 
+/**
+ * "When did I pray for Jack?" when no person or group on the user's list matches Jack: a clear
+ * "not on your prayer list" answer, without an OpenAI call. Returns null (so the AI path answers)
+ * for anything that isn't a plain name, or that shares a word with a saved person or group.
+ */
+async function answerUnknownPerson({ userId, query }) {
+  const name = parsePrayedForName(query);
+  if (!name) return null;
+  try {
+    const [persons, groups] = await Promise.all([
+      userRepo.getAllPersons(userId),
+      userRepo.getAllGroups(userId),
+    ]);
+    if (!isUnknownName(name, persons, groups)) return null;
+    return { path: 'unknown-person', answer: notOnListAnswer(name), personId: null, personName: null };
+  } catch (error) {
+    console.warn('[Queries] Unknown-person check failed; using the AI path:', error.message);
+    return null;
+  }
+}
+
 /** Answer a question: last-prayed lookup, group, vector search, then the legacy full-data path. */
 async function answerQuestion({ userId, query, personId, timeZone }) {
   const lastPrayed = await answerLastPrayed({ userId, query, timeZone });
   if (lastPrayed) return lastPrayed;
+
+  if (!personId) {
+    const unknownPerson = await answerUnknownPerson({ userId, query });
+    if (unknownPerson) return unknownPerson;
+  }
 
   // GROUP QUERY: verify full member list from DB, then get enriched info for each person
   try {
