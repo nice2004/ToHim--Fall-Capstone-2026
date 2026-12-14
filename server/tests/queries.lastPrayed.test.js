@@ -46,6 +46,7 @@ after(() => new Promise((resolve) => server.close(resolve)));
 beforeEach(() => {
   openai.reset();
   repo.reset();
+  repo.getAllGroups = async () => [];
   for (const kind of KINDS) openai.responses[kind] = 'Answer from the AI path.';
 });
 
@@ -170,6 +171,59 @@ test('a known person with nothing saved yet gets a plain answer', async () => {
 test('an unknown name goes to the AI path', async () => {
   await person('Katie');
   const res = await ask('When did I last pray for my mom?');
+  assert.equal(res.body.answer, 'Answer from the AI path.');
+});
+
+test('a name not on the prayer list gets a clear answer, with no AI call', async () => {
+  await person('Kayode');
+  await person('Katie Smith');
+
+  for (const question of ['when did I pray for jack', 'When did I last pray for Jack?', 'Have I prayed for Jack?']) {
+    openai.reset();
+    // eslint-disable-next-line no-await-in-loop
+    const res = await ask(question);
+    assert.equal(res.status, 200, question);
+    assert.equal(
+      res.body.answer,
+      "Jack isn't on your prayer list yet, so ToHim has no prayers saved for Jack. " +
+        "Add Jack as a person and save a prayer request, and you'll be able to ask about it here.",
+      question
+    );
+    assert.equal(res.body.personId, null);
+    assert.equal(openai.calls.length, 0, question);
+  }
+
+  const full = await ask('when did i pray for jack miller');
+  assert.match(full.body.answer, /^Jack Miller isn't on your prayer list yet/);
+  const typed = await ask('When did I pray for McKenna?');
+  assert.match(typed.body.answer, /^McKenna isn't on your prayer list yet/, 'capitalization as typed is kept');
+});
+
+test('names that overlap someone or a group, or are descriptions, still go to the AI path', async () => {
+  await person('Katie Smith');
+  await person('Katie Jones');
+  repo.getAllGroups = async () => [{ id: 1, user_id: 1, name: "Jack's Team" }];
+
+  for (const question of [
+    'When did I last pray for Katie?', // two Katies: ambiguous, not unknown
+    'When did I pray for Smith?', // a last name on the list
+    'When did I pray for Jack?', // a word in a group name
+    'When did I last pray for my mom?',
+    'When did I pray for Jack and his exam?',
+    'When did I pray for everyone?',
+  ]) {
+    openai.reset();
+    for (const kind of KINDS) openai.responses[kind] = 'Answer from the AI path.';
+    // eslint-disable-next-line no-await-in-loop
+    const res = await ask(question);
+    assert.equal(res.body.answer, 'Answer from the AI path.', question);
+  }
+});
+
+test('a known person asked with the broader wording still goes to the AI path, not "not on list"', async () => {
+  const katie = await person('Katie');
+  savedRequest(katie, '2026-12-01T18:00:00.000Z', 'Praying for Katie.');
+  const res = await ask('When did I pray for Katie?');
   assert.equal(res.body.answer, 'Answer from the AI path.');
 });
 

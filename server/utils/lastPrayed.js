@@ -34,6 +34,76 @@ function parseLastPrayedQuestion(query) {
   return null;
 }
 
+// Broader "did I pray for X" wordings, used only to spot names that aren't on the user's list.
+const PRAYED_FOR_PATTERNS = [
+  ...QUESTION_PATTERNS,
+  new RegExp(`^when did i (?:ever )?pray for ${NAME}$`, 'iu'),
+  new RegExp(`^(?:have|did) i (?:ever )?pray(?:ed)? for ${NAME}$`, 'iu'),
+  new RegExp(`^when have i prayed for ${NAME}$`, 'iu'),
+];
+
+// Words that mean the "name" is really a description ("my mom", "Jack and his exam"), so the
+// AI path should answer rather than us claiming someone isn't on the list.
+const NOT_A_NAME_WORDS = new Set([
+  'my', 'our', 'the', 'a', 'an', 'his', 'her', 'their', 'your', 'its', 'this', 'that', 'these',
+  'those', 'and', 'or', 'about', 'with', 'in', 'on', 'at', 'for', 'to', 'of', 'from', 'last',
+  'today', 'yesterday', 'tomorrow', 'week', 'month', 'year', 'time', 'times', 'everyone',
+  'everybody', 'anyone', 'someone', 'somebody', 'people', 'all', 'me', 'myself', 'us', 'them',
+  'him', 'it', 'family', 'friends', 'group', 'mom', 'dad', 'mother', 'father',
+]);
+
+const nameWords = (text) => normalize(text).split(/[\s.-]+/).filter(Boolean);
+
+/**
+ * The name in a "when did I pray for Jack?" style question when it looks like a plain name
+ * (1–3 words, none of them descriptive words), else null.
+ */
+function parsePrayedForName(query) {
+  const text = String(query || '').trim().replace(/\s+/g, ' ').replace(/[?.!]+$/, '').trim();
+  for (const re of PRAYED_FOR_PATTERNS) {
+    const m = text.match(re);
+    if (!m) continue;
+    const name = m[1].trim().replace(/[.'’-]+$/, '').trim();
+    const words = nameWords(name);
+    if (words.length === 0 || words.length > 3) return null;
+    if (words.some((w) => NOT_A_NAME_WORDS.has(w))) return null;
+    return name;
+  }
+  return null;
+}
+
+/**
+ * True when no person or group shares any word with this name, so it is safe to say the name
+ * isn't on the user's list. Any overlap ("Kay" vs "Kay Smith", a group called "Jack's team")
+ * returns false and the AI path answers instead.
+ */
+function isUnknownName(name, persons = [], groups = []) {
+  const target = new Set(nameWords(name).map((w) => w.replace(/'s$/, '')));
+  if (target.size === 0) return false;
+  const known = [
+    ...persons.flatMap((p) => [p.full_name, p.first_name, p.last_name]),
+    ...groups.map((g) => g.name),
+  ];
+  return !known.some((label) =>
+    nameWords(label).some((w) => target.has(w.replace(/'s$/, '')))
+  );
+}
+
+/** "jack smith" → "Jack Smith"; names the user already capitalized are kept as typed. */
+function displayName(name) {
+  const clean = String(name).trim().replace(/\s+/g, ' ');
+  if (clean !== clean.toLowerCase()) return clean;
+  return clean.replace(/(^|[\s-])(\p{L})/gu, (_, sep, ch) => sep + ch.toUpperCase());
+}
+
+function notOnListAnswer(name) {
+  const who = displayName(name);
+  return (
+    `${who} isn't on your prayer list yet, so ToHim has no prayers saved for ${who}. ` +
+    `Add ${who} as a person and save a prayer request, and you'll be able to ask about it here.`
+  );
+}
+
 /**
  * The one person this name refers to: an exact full-name match, else a first name only one person
  * has. Returns null when no one or more than one person matches, so nothing is guessed.
@@ -107,4 +177,7 @@ module.exports = {
   newestPrayer,
   lastPrayedAnswer,
   readableDay,
+  parsePrayedForName,
+  isUnknownName,
+  notOnListAnswer,
 };
